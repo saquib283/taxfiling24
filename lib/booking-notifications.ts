@@ -12,6 +12,8 @@ import { sendTransactionalEmail } from "@/lib/email-delivery";
 import { sendWhatsAppMessage, normalizePhoneNumber } from "@/lib/whatsapp";
 import { getSettings } from "@/lib/settings";
 
+import { SITE_URL } from "@/lib/seo";
+
 export type AppointmentNotificationType =
   | "BOOKING_RECEIVED"
   | "CONFIRMATION"
@@ -24,6 +26,7 @@ export interface AppointmentNotificationAppointment {
   bookingReference?: string | null;
   cancellationReason?: string | null;
   date: Date | string;
+  durationMinutes?: number | null;
   email: string;
   phone?: string | null;
   locationLabel?: string | null;
@@ -48,23 +51,27 @@ export async function sendAppointmentNotification(params: {
   const locationType = params.appointment.locationType || params.service?.meetingType || "VIDEO";
   const locationLabel =
     params.appointment.locationLabel || params.service?.locationLabel || "";
+  const durationMinutes =
+    params.appointment.durationMinutes ?? params.service?.durationMinutes ?? null;
   const context = buildAppointmentEmailContext({
     bookingReference: params.appointment.bookingReference,
     clientName: params.appointment.name,
     date: params.appointment.date,
+    durationMinutes,
     locationLabel,
     locationType,
     meetingLink: params.appointment.meetingLink,
     message: params.appointment.message,
     reminderOffsetMinutes: params.reminderOffsetMinutes,
     serviceName,
+    siteUrl: SITE_URL,
     supportEmail: settingsMap.contact_email || settingsMap.EMAIL_FROM_EMAIL,
     supportPhone: settingsMap.contact_phone,
     time: params.appointment.time,
     timezoneLabel: params.settings?.timezone || "Asia/Kolkata",
   });
 
-  let email: { html: string; subject: string };
+  let email: { html: string; subject: string; text: string };
 
   switch (params.type) {
     case "BOOKING_RECEIVED":
@@ -128,6 +135,7 @@ export async function sendAppointmentNotification(params: {
         ? [{ name: "booking_reference", value: params.appointment.bookingReference }]
         : []),
     ],
+    text: email.text,
     to: params.appointment.email,
   });
 }
