@@ -25,43 +25,17 @@ export interface RenderedAppointmentEmail {
   text: string;
 }
 
-type EmailTone = "navy" | "emerald" | "amber" | "crimson";
-
-interface TonePalette {
-  badgeBg: string;
-  badgeBorder: string;
-  badgeDot: string;
-  badgeText: string;
+interface DetailRow {
+  label: string;
+  muted?: boolean;
+  mono?: boolean;
+  toneColor?: string;
+  value: string;
+  preserveBreaks?: boolean;
 }
 
-const TONE_PALETTES: Record<EmailTone, TonePalette> = {
-  emerald: {
-    badgeBg: "#ECFDF5",
-    badgeBorder: "#A7F3D0",
-    badgeDot: "#059669",
-    badgeText: "#065F46",
-  },
-  amber: {
-    badgeBg: "#FFFBEB",
-    badgeBorder: "#FDE68A",
-    badgeDot: "#D97706",
-    badgeText: "#92400E",
-  },
-  navy: {
-    badgeBg: "#F1F5F9",
-    badgeBorder: "#CBD5E1",
-    badgeDot: "#0A2540",
-    badgeText: "#0A2540",
-  },
-  crimson: {
-    badgeBg: "#FEF2F2",
-    badgeBorder: "#FECACA",
-    badgeDot: "#DC2626",
-    badgeText: "#991B1B",
-  },
-};
-
 const DEFAULT_SITE_URL = "https://taxfiling24.com";
+const PUBLIC_BRAND_LOGO_URL = "https://taxfiling24.com/brand-logo.png";
 
 function escapeHtml(value: unknown): string {
   return String(value ?? "")
@@ -83,6 +57,13 @@ function getSafeSiteUrl(url?: string | null): string {
   return (cleaned || DEFAULT_SITE_URL).replace(/\/+$/, "");
 }
 
+function getBrandLogoUrl(siteUrl: string): string {
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(siteUrl)) {
+    return PUBLIC_BRAND_LOGO_URL;
+  }
+  return `${siteUrl}/brand-logo.png`;
+}
+
 function formatTimezoneShort(tz?: string): string {
   if (!tz) return "IST";
   const trimmed = tz.trim();
@@ -90,175 +71,101 @@ function formatTimezoneShort(tz?: string): string {
   return trimmed;
 }
 
-function renderPrimaryButton(href: string, label: string, bgColor = "#0A2540"): string {
+function formatTimeWithMeta(context: AppointmentEmailContext): string {
+  const tzShort = formatTimezoneShort(context.timezoneLabel);
+  const duration =
+    context.durationMinutes && context.durationMinutes > 0
+      ? ` · ${context.durationMinutes} min`
+      : "";
+  return `${context.timeLabel} ${tzShort}${duration}`;
+}
+
+function renderActionButton(href: string, label: string, showDirectLink = true): string {
   const safeHref = escapeHtml(href);
   const safeLabel = escapeHtml(label);
   return `
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 8px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 ${showDirectLink ? "10px" : "24px"};">
       <tr>
-        <td align="center" bgcolor="${bgColor}" style="background-color:${bgColor};border-radius:8px;">
-          <a href="${safeHref}" target="_blank" style="display:inline-block;padding:13px 26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;line-height:1.2;color:#FFFFFF;text-decoration:none;border-radius:8px;letter-spacing:0.01em;">
-            ${safeLabel} &rarr;
+        <td align="center" bgcolor="#0A2540" style="background-color:#0A2540;border-radius:6px;">
+          <a href="${safeHref}" target="_blank" style="display:inline-block;padding:11px 22px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;line-height:1.25;color:#FFFFFF;text-decoration:none;border-radius:6px;">
+            ${safeLabel}
           </a>
         </td>
       </tr>
     </table>
+    ${
+      showDirectLink
+        ? `<p style="margin:0 0 24px;font-size:12px;line-height:1.5;color:#6B7280;word-break:break-all;">Or copy this link: <a href="${safeHref}" target="_blank" style="color:#374151;text-decoration:underline;">${safeHref}</a></p>`
+        : ""
+    }
   `;
 }
 
-function renderScheduleCard(
-  context: AppointmentEmailContext,
-  options?: { isCancelled?: boolean }
-): string {
-  const isCancelled = Boolean(options?.isCancelled);
-  const tzShort = formatTimezoneShort(context.timezoneLabel);
-  const formatLabel = getMeetingTypeLabel(context.locationType || "VIDEO");
-  const durationLabel =
-    context.durationMinutes && context.durationMinutes > 0
-      ? `${context.durationMinutes} min`
-      : null;
+function renderLedger(rows: DetailRow[]): string {
+  const rowsHtml = rows
+    .map((row, idx) => {
+      const valueText = row.preserveBreaks
+        ? escapeHtml(row.value).replace(/\n/g, "<br />")
+        : escapeHtml(row.value);
+      const color = row.toneColor || (row.muted ? "#6B7280" : "#111827");
+      const weight = row.toneColor ? "600" : row.muted ? "400" : "500";
+      const decoration = row.muted ? "text-decoration:line-through;" : "";
+      const fontFamily = row.mono
+        ? "font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;"
+        : "font-size:14px;";
+      const borderTop = idx > 0 ? "border-top:1px solid #F3F4F6;" : "";
 
-  const borderColor = isCancelled ? "#FECACA" : "#E2E8F0";
-  const topBg = isCancelled ? "#FEF2F2" : "#F8FAFC";
-  const valueStyle = isCancelled
-    ? "color:#64748B;text-decoration:line-through;"
-    : "color:#0A2540;";
-
-  const detailRows: Array<{ label: string; valueHtml: string }> = [
-    {
-      label: "Service",
-      valueHtml: `<span style="font-weight:700;color:#0F172A;">${escapeHtml(context.serviceName)}</span>`,
-    },
-    {
-      label: "Session Mode",
-      valueHtml: `<span style="font-weight:600;color:#1E293B;">${escapeHtml(formatLabel)}</span>`,
-    },
-  ];
-
-  if (durationLabel) {
-    detailRows.push({
-      label: "Duration",
-      valueHtml: `<span style="font-weight:600;color:#1E293B;">${escapeHtml(durationLabel)}</span>`,
-    });
-  }
-
-  if (context.locationLabel) {
-    detailRows.push({
-      label: "Details",
-      valueHtml: `<span style="color:#334155;">${escapeHtml(context.locationLabel)}</span>`,
-    });
-  }
-
-  if (context.bookingReference) {
-    detailRows.push({
-      label: "Reference ID",
-      valueHtml: `<span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;font-weight:700;color:#0A2540;letter-spacing:0.03em;">${escapeHtml(context.bookingReference)}</span>`,
-    });
-  }
-
-  const rowsHtml = detailRows
-    .map(
-      (row, idx) => `
-      <tr>
-        <td style="padding:10px 0;width:36%;font-size:13px;font-weight:500;color:#64748B;vertical-align:top;${idx > 0 ? "border-top:1px solid #F1F5F9;" : ""}">
-          ${row.label}
-        </td>
-        <td align="right" style="padding:10px 0;font-size:13px;line-height:1.5;vertical-align:top;${idx > 0 ? "border-top:1px solid #F1F5F9;" : ""}">
-          ${row.valueHtml}
-        </td>
-      </tr>
-    `
-    )
+      return `
+        <tr>
+          <td width="132" style="width:132px;padding:11px 16px 11px 0;font-size:13px;font-weight:400;line-height:1.5;color:#6B7280;vertical-align:top;${borderTop}">
+            ${escapeHtml(row.label)}
+          </td>
+          <td style="padding:11px 0;${fontFamily}font-weight:${weight};line-height:1.5;color:${color};vertical-align:top;font-variant-numeric:tabular-nums;${decoration}${borderTop}">
+            ${valueText}
+          </td>
+        </tr>
+      `;
+    })
     .join("");
 
   return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0;border:1px solid ${borderColor};border-radius:10px;border-collapse:separate;overflow:hidden;background-color:#FFFFFF;">
-      <!-- Highlighted Date & Time Strip -->
-      <tr>
-        <td bgcolor="${topBg}" style="background-color:${topBg};padding:16px 20px;border-bottom:1px solid ${borderColor};">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            <tr>
-              <td width="50%" style="vertical-align:top;padding-right:12px;">
-                <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;margin-bottom:4px;">
-                  ${isCancelled ? "Previous Date" : "Scheduled Date"}
-                </div>
-                <div style="font-size:15px;font-weight:700;line-height:1.35;${valueStyle}">
-                  ${escapeHtml(context.dateLabel)}
-                </div>
-              </td>
-              <td width="50%" style="vertical-align:top;padding-left:12px;border-left:1px solid ${borderColor};">
-                <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;margin-bottom:4px;">
-                  ${isCancelled ? "Previous Time" : "Scheduled Time"}
-                </div>
-                <div style="font-size:15px;font-weight:700;line-height:1.35;${valueStyle}">
-                  ${escapeHtml(context.timeLabel)} <span style="font-size:12px;font-weight:600;color:#64748B;">(${escapeHtml(tzShort)})</span>
-                </div>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-      <!-- Structured Metadata Rows -->
-      <tr>
-        <td style="padding:8px 20px 10px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-            ${rowsHtml}
-          </table>
-        </td>
-      </tr>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;border-top:1px solid #E5E7EB;border-bottom:1px solid #E5E7EB;border-collapse:collapse;">
+      ${rowsHtml}
     </table>
   `;
 }
 
-function renderPrepChecklist(): string {
-  return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 0;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;">
-      <tr>
-        <td style="padding:14px 18px;">
-          <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0A2540;margin-bottom:6px;">
-            Preparation Note
-          </div>
-          <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
-            To make the most of your consultation, please keep relevant PAN, GSTIN, recent notices, or prior filings handy and join 2&ndash;3 minutes ahead of schedule.
-          </p>
-        </td>
-      </tr>
-    </table>
-  `;
-}
-
-function renderShell(params: {
-  badgeLabel: string;
-  bodyHtml: string;
+function renderStationery(params: {
+  actionHtml?: string;
+  closingNote?: string;
   context: AppointmentEmailContext;
-  intro: string;
-  isCancelled?: boolean;
+  heading: string;
+  leadHtml: string;
   preheader: string;
-  title: string;
-  tone: EmailTone;
+  rows: DetailRow[];
 }): string {
-  const { badgeLabel, bodyHtml, context, intro, isCancelled, preheader, title, tone } = params;
-  const palette = TONE_PALETTES[tone];
+  const { actionHtml = "", closingNote, context, heading, leadHtml, preheader, rows } = params;
   const siteUrl = getSafeSiteUrl(context.siteUrl);
+  const logoUrl = getBrandLogoUrl(siteUrl);
 
-  const supportParts: string[] = [];
-  if (context.supportEmail) {
-    const safeEmail = escapeHtml(context.supportEmail);
-    supportParts.push(
-      `<a href="mailto:${safeEmail}" style="color:#0A2540;text-decoration:none;font-weight:600;">${safeEmail}</a>`
-    );
-  }
+  const contactBits: string[] = [];
   if (context.supportPhone) {
     const cleanPhone = context.supportPhone.replace(/[^\d+]/g, "");
-    const safePhone = escapeHtml(context.supportPhone);
-    supportParts.push(
-      `<a href="tel:${escapeHtml(cleanPhone)}" style="color:#0A2540;text-decoration:none;font-weight:600;">${safePhone}</a>`
+    contactBits.push(
+      `<a href="tel:${escapeHtml(cleanPhone)}" style="color:#111827;text-decoration:none;font-weight:500;">${escapeHtml(context.supportPhone)}</a>`
     );
   }
-  const supportHtml =
-    supportParts.length > 0
-      ? supportParts.join(' &nbsp;&middot;&nbsp; ')
-      : `<a href="${escapeHtml(siteUrl)}/contact" style="color:#0A2540;text-decoration:none;font-weight:600;">taxfiling24.com/contact</a>`;
+  if (context.supportEmail) {
+    const safeEmail = escapeHtml(context.supportEmail);
+    contactBits.push(
+      `<a href="mailto:${safeEmail}" style="color:#111827;text-decoration:none;font-weight:500;">${safeEmail}</a>`
+    );
+  }
+
+  const helpLine =
+    contactBits.length > 0
+      ? `Questions or schedule changes? Reply directly to this email or reach us at ${contactBits.join(" · ")}.`
+      : `Questions or schedule changes? Simply reply to this email and our team will assist you.`;
 
   return `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
@@ -268,50 +175,44 @@ function renderShell(params: {
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="color-scheme" content="light" />
   <meta name="supported-color-schemes" content="light" />
-  <title>${escapeHtml(title)}</title>
+  <title>${escapeHtml(heading)}</title>
   <style type="text/css">
     body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
-    body { margin: 0 !important; padding: 0 !important; width: 100% !important; background-color: #F1F5F9; }
-    @media only screen and (max-width: 620px) {
-      .tf-shell { width: 100% !important; }
-      .tf-pad { padding: 24px 20px !important; }
-      .tf-head-pad { padding: 20px !important; }
-      .tf-foot-pad { padding: 20px !important; }
+    img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; background-color: #FFFFFF; }
+    @media only screen and (max-width: 600px) {
+      .tf-wrap { padding: 20px 16px 32px !important; }
+      .tf-ref { display: block !important; text-align: left !important; padding-top: 8px !important; }
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#0F172A;">
+<body style="margin:0;padding:0;background-color:#FFFFFF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#111827;">
   <!-- Hidden Inbox Preheader -->
-  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#F1F5F9;opacity:0;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#FFFFFF;opacity:0;">
     ${escapeHtml(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
   </div>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F1F5F9" style="background-color:#F1F5F9;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="background-color:#FFFFFF;">
     <tr>
-      <td align="center" style="padding:32px 16px;">
-        <table role="presentation" class="tf-shell" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;border-collapse:separate;overflow:hidden;">
+      <td align="center" class="tf-wrap" style="padding:32px 24px 48px;">
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;border-collapse:collapse;">
 
-          <!-- Executive Navy Letterhead + Heritage Gold Accent Rule -->
+          <!-- Quiet Firm Letterhead -->
           <tr>
-            <td class="tf-head-pad" bgcolor="#0A2540" style="background-color:#0A2540;padding:24px 32px;border-bottom:3px solid #D4AF37;">
+            <td style="padding:0 0 20px;border-bottom:1px solid #E5E7EB;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td style="vertical-align:middle;">
-                    <a href="${escapeHtml(siteUrl)}" target="_blank" style="text-decoration:none;">
-                      <span style="font-size:21px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;line-height:1;">TaxFiling<span style="color:#D4AF37;">24</span></span>
+                    <a href="${escapeHtml(siteUrl)}" target="_blank" style="text-decoration:none;color:#0A2540;font-size:18px;font-weight:700;letter-spacing:-0.02em;">
+                      <img src="${escapeHtml(logoUrl)}" alt="TaxFiling24" height="30" style="display:block;height:30px;width:auto;max-width:170px;border:0;font-size:18px;font-weight:700;color:#0A2540;" />
                     </a>
-                    <div style="margin-top:4px;font-size:11px;font-weight:500;letter-spacing:0.06em;text-transform:uppercase;color:#CBD5E1;">
-                      CA, CS &amp; Corporate Advisory Desk
-                    </div>
                   </td>
                   ${
                     context.bookingReference
                       ? `
-                  <td align="right" style="vertical-align:middle;">
-                    <span style="display:inline-block;padding:5px 10px;background-color:#133457;border:1px solid #234971;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:700;color:#F8FAFC;letter-spacing:0.04em;">
-                      ${escapeHtml(context.bookingReference)}
-                    </span>
+                  <td align="right" class="tf-ref" style="vertical-align:middle;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;color:#6B7280;letter-spacing:0.01em;">
+                    ${escapeHtml(context.bookingReference)}
                   </td>`
                       : ""
                   }
@@ -320,60 +221,46 @@ function renderShell(params: {
             </td>
           </tr>
 
-          <!-- Main Content -->
+          <!-- Main Correspondence Body -->
           <tr>
-            <td class="tf-pad" style="padding:32px 32px 28px;background-color:#FFFFFF;">
-              <!-- Semantic Status Pill -->
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:16px;">
-                <tr>
-                  <td bgcolor="${palette.badgeBg}" style="background-color:${palette.badgeBg};border:1px solid ${palette.badgeBorder};border-radius:999px;padding:4px 12px;">
-                    <span style="font-size:10px;line-height:1;color:${palette.badgeDot};vertical-align:middle;margin-right:6px;">&#9679;</span><span style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${palette.badgeText};vertical-align:middle;">${escapeHtml(badgeLabel)}</span>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Email Title & Subtitle -->
-              <h1 style="margin:0 0 8px;font-size:22px;font-weight:800;line-height:1.28;letter-spacing:-0.02em;color:#0A2540;">
-                ${escapeHtml(title)}
+            <td style="padding:28px 0 0;">
+              <h1 style="margin:0 0 18px;font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#0A2540;">
+                ${escapeHtml(heading)}
               </h1>
-              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#475569;">
-                ${escapeHtml(intro)}
+
+              ${leadHtml}
+
+              ${actionHtml}
+
+              ${renderLedger(rows)}
+
+              ${
+                closingNote
+                  ? `<p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#4B5563;">${closingNote}</p>`
+                  : ""
+              }
+
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.65;color:#374151;">
+                ${helpLine}
               </p>
 
-              <!-- Hairline Divider -->
-              <div style="height:1px;background-color:#E2E8F0;margin:0 0 24px;font-size:1px;line-height:1px;">&nbsp;</div>
-
-              <!-- Template-Specific Body -->
-              ${bodyHtml}
-
-              <!-- Structured Appointment Overview -->
-              ${renderScheduleCard(context, { isCancelled })}
+              <p style="margin:0;font-size:14px;line-height:1.65;color:#111827;">
+                Warm regards,<br />
+                <span style="font-weight:600;color:#0A2540;">TaxFiling24 Advisory Team</span>
+              </p>
             </td>
           </tr>
 
-          <!-- Footer -->
+          <!-- Minimal Colophon -->
           <tr>
-            <td class="tf-foot-pad" bgcolor="#F8FAFC" style="background-color:#F8FAFC;padding:22px 32px;border-top:1px solid #E2E8F0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-                <tr>
-                  <td style="padding-bottom:14px;font-size:12px;line-height:1.6;color:#475569;">
-                    <div style="font-weight:700;color:#0A2540;margin-bottom:4px;">Need to make changes or have a question?</div>
-                    <div>Reply directly to this email or contact our advisory desk: ${supportHtml}</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding-top:14px;border-top:1px solid #E2E8F0;font-size:11px;line-height:1.6;color:#94A3B8;">
-                    <div>
-                      <strong style="color:#64748B;">TaxFiling24 Advisory Services</strong> &middot; E-244/G, Shaheen Bagh, Okhla, New Delhi 110025
-                    </div>
-                    <div style="margin-top:2px;">
-                      This is an automated consultation update regarding your appointment with TaxFiling24.
-                    </div>
-                  </td>
-                </tr>
-              </table>
+            <td style="padding:28px 0 0;">
+              <div style="border-top:1px solid #E5E7EB;padding-top:16px;font-size:12px;line-height:1.6;color:#6B7280;">
+                TaxFiling24 Advisory Services &middot; E-244/G, Shaheen Bagh, Okhla, New Delhi 110025<br />
+                <a href="${escapeHtml(siteUrl)}" target="_blank" style="color:#6B7280;text-decoration:none;">taxfiling24.com</a>
+              </div>
             </td>
           </tr>
+
         </table>
       </td>
     </tr>
@@ -382,28 +269,90 @@ function renderShell(params: {
 </html>`.trim();
 }
 
+function buildStandardRows(
+  context: AppointmentEmailContext,
+  options?: {
+    dateLabelKey?: string;
+    extraRows?: DetailRow[];
+    isCancelled?: boolean;
+    statusRow?: { label: string; toneColor: string };
+    timeLabelKey?: string;
+  }
+): DetailRow[] {
+  const rows: DetailRow[] = [];
+
+  if (options?.statusRow) {
+    rows.push({
+      label: "Status",
+      toneColor: options.statusRow.toneColor,
+      value: options.statusRow.label,
+    });
+  }
+
+  rows.push(
+    {
+      label: options?.dateLabelKey || "Date",
+      muted: options?.isCancelled,
+      value: context.dateLabel,
+    },
+    {
+      label: options?.timeLabelKey || "Time",
+      muted: options?.isCancelled,
+      value: formatTimeWithMeta(context),
+    },
+    {
+      label: "Service",
+      value: context.serviceName,
+    },
+    {
+      label: "Format",
+      value: getMeetingTypeLabel(context.locationType || "VIDEO"),
+    }
+  );
+
+  if (context.locationLabel && !options?.isCancelled) {
+    rows.push({
+      label: "Location",
+      value: context.locationLabel,
+    });
+  }
+
+  if (options?.extraRows) {
+    rows.push(...options.extraRows);
+  }
+
+  if (context.bookingReference) {
+    rows.push({
+      label: "Reference",
+      mono: true,
+      value: context.bookingReference,
+    });
+  }
+
+  return rows;
+}
+
 function buildPlainTextFooter(context: AppointmentEmailContext): string {
-  const tzShort = formatTimezoneShort(context.timezoneLabel);
   const formatLabel = getMeetingTypeLabel(context.locationType || "VIDEO");
   const lines = [
-    "--- Appointment Details ---",
-    `Service: ${context.serviceName}`,
     `Date: ${context.dateLabel}`,
-    `Time: ${context.timeLabel} (${tzShort})`,
-    `Mode: ${formatLabel}`,
+    `Time: ${formatTimeWithMeta(context)}`,
+    `Service: ${context.serviceName}`,
+    `Format: ${formatLabel}`,
   ];
-  if (context.durationMinutes && context.durationMinutes > 0) {
-    lines.push(`Duration: ${context.durationMinutes} min`);
-  }
   if (context.locationLabel) {
-    lines.push(`Details: ${context.locationLabel}`);
+    lines.push(`Location: ${context.locationLabel}`);
   }
   if (context.bookingReference) {
-    lines.push(`Reference ID: ${context.bookingReference}`);
+    lines.push(`Reference: ${context.bookingReference}`);
   }
   lines.push("");
-  const support = [context.supportEmail, context.supportPhone].filter(Boolean).join(" | ");
-  lines.push(support ? `Advisory Desk: ${support}` : "TaxFiling24 Advisory Services");
+  const support = [context.supportPhone, context.supportEmail].filter(Boolean).join(" | ");
+  lines.push("Warm regards,");
+  lines.push("TaxFiling24 Advisory Team");
+  if (support) {
+    lines.push(support);
+  }
   return lines.join("\n");
 }
 
@@ -411,66 +360,40 @@ export function buildBookingReceivedEmail(
   context: AppointmentEmailContext
 ): RenderedAppointmentEmail {
   const safeName = escapeHtml(context.clientName);
-  const safeMsg = context.message
-    ? escapeHtml(context.message).replace(/\n/g, "<br />")
-    : "";
+  const safeService = escapeHtml(context.serviceName);
   const tzShort = formatTimezoneShort(context.timezoneLabel);
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#0F172A;">
-      Dear <strong>${safeName}</strong>,
-    </p>
-    <p style="margin:0 0 16px;font-size:14px;line-height:1.7;color:#334155;">
-      Thank you for requesting a consultation with <strong>TaxFiling24</strong>. Our advisory desk has received your preferred slot and is assigning the right specialist for your matter. You will receive a confirmation email along with joining details shortly.
-    </p>
-    ${
-      safeMsg
-        ? `
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#F8FAFC;border:1px solid #E2E8F0;border-left:3px solid #D4AF37;border-radius:6px;">
-        <tr>
-          <td style="padding:14px 16px;">
-            <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0A2540;margin-bottom:4px;">
-              Your Requirement Summary
-            </div>
-            <div style="font-size:13px;line-height:1.6;color:#475569;">${safeMsg}</div>
-          </td>
-        </tr>
-      </table>
-    `
-        : ""
-    }
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 4px;">
-      <tr>
-        <td style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748B;padding-bottom:8px;">
-          What Happens Next
-        </td>
-      </tr>
-      <tr>
-        <td style="font-size:13px;line-height:1.7;color:#334155;">
-          <strong style="color:#0A2540;">1. Slot Verification</strong> &mdash; Our desk reviews advisor availability for your requested slot.<br />
-          <strong style="color:#0A2540;">2. Confirmation &amp; Link</strong> &mdash; Once confirmed, you receive your direct joining link and reference.<br />
-          <strong style="color:#0A2540;">3. Focused Session</strong> &mdash; Connect directly with a qualified CA, CS, or legal specialist.
-        </td>
-      </tr>
-    </table>
-  `;
+  const extraRows: DetailRow[] = [];
+  if (context.message?.trim()) {
+    extraRows.push({
+      label: "Your note",
+      preserveBreaks: true,
+      value: context.message.trim(),
+    });
+  }
 
   return {
-    html: renderShell({
-      badgeLabel: "Request Received",
-      bodyHtml,
+    html: renderStationery({
       context,
-      intro: "We have logged your requested slot and our advisory desk will confirm it shortly.",
+      heading: "Consultation request received",
+      leadHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#111827;">Hi ${safeName},</p>
+        <p style="margin:0;font-size:15px;line-height:1.65;color:#374151;">
+          We&rsquo;ve received your consultation request for <strong style="font-weight:600;color:#111827;">${safeService}</strong> and are confirming advisor availability. You&rsquo;ll receive a confirmation email with joining details once your slot is locked in.
+        </p>
+      `,
       preheader: `Request received for ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
-      title: "Your Consultation Request Is Received",
-      tone: "amber",
+      rows: buildStandardRows(context, {
+        extraRows,
+        statusRow: { label: "Pending confirmation", toneColor: "#B45309" },
+      }),
     }),
     subject: `Booking Request Received: ${context.serviceName}${context.bookingReference ? ` (${context.bookingReference})` : ""}`,
     text: [
-      `Dear ${context.clientName},`,
+      `Hi ${context.clientName},`,
       "",
-      `Thank you for requesting a consultation with TaxFiling24 for ${context.serviceName}. Our advisory desk has received your slot request and will confirm it shortly.`,
-      context.message ? `\nYour Requirement:\n${context.message}` : null,
+      `We've received your consultation request for ${context.serviceName} and are confirming advisor availability. You'll receive a confirmation email with joining details once your slot is locked in.`,
+      context.message?.trim() ? `\nYour note:\n${context.message.trim()}` : null,
       "",
       buildPlainTextFooter(context),
     ]
@@ -484,46 +407,36 @@ export function buildAppointmentConfirmationEmail(
 ): RenderedAppointmentEmail {
   const safeName = escapeHtml(context.clientName);
   const safeService = escapeHtml(context.serviceName);
+  const safeDate = escapeHtml(context.dateLabel);
+  const safeTime = escapeHtml(context.timeLabel);
   const safeLink = getSafeLink(context.meetingLink);
   const tzShort = formatTimezoneShort(context.timezoneLabel);
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#0F172A;">
-      Dear <strong>${safeName}</strong>,
-    </p>
-    <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#334155;">
-      Your consultation for <strong>${safeService}</strong> is officially confirmed with the TaxFiling24 advisory desk. Please retain this email for your schedule and joining details.
-    </p>
-    ${
-      safeLink
-        ? `
-      ${renderPrimaryButton(safeLink, "Join Consultation Room")}
-      <p style="margin:6px 0 4px;font-size:12px;line-height:1.5;color:#64748B;word-break:break-all;">
-        Direct link: <a href="${escapeHtml(safeLink)}" target="_blank" style="color:#0A2540;text-decoration:underline;">${escapeHtml(safeLink)}</a>
-      </p>
-    `
-        : ""
-    }
-    ${renderPrepChecklist()}
-  `;
-
   return {
-    html: renderShell({
-      badgeLabel: "Confirmed",
-      bodyHtml,
+    html: renderStationery({
+      actionHtml: safeLink ? renderActionButton(safeLink, "Join meeting") : "",
+      closingNote:
+        "Please keep any relevant PAN, GSTIN, notices, or prior filings ready so our advisor can make the most of your session.",
       context,
-      intro: "Your consultation slot is reserved with our specialist advisory team.",
+      heading: "Your consultation is confirmed",
+      leadHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#111827;">Hi ${safeName},</p>
+        <p style="margin:0;font-size:15px;line-height:1.65;color:#374151;">
+          Your <strong style="font-weight:600;color:#111827;">${safeService}</strong> consultation is confirmed for ${safeDate} at ${safeTime} ${escapeHtml(tzShort)}.
+        </p>
+      `,
       preheader: `Confirmed: ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
-      title: "Your Consultation Is Confirmed",
-      tone: "emerald",
+      rows: buildStandardRows(context, {
+        statusRow: { label: "Confirmed", toneColor: "#047857" },
+      }),
     }),
     subject: `Appointment Confirmed: ${context.serviceName} on ${context.dateLabel}`,
     text: [
-      `Dear ${context.clientName},`,
+      `Hi ${context.clientName},`,
       "",
-      `Your consultation with TaxFiling24 for ${context.serviceName} is confirmed for ${context.dateLabel} at ${context.timeLabel} (${tzShort}).`,
-      safeLink ? `\nJoin Meeting Link: ${safeLink}` : null,
-      "\nPlease keep relevant PAN, GSTIN, notices, or prior filings handy for the session.",
+      `Your ${context.serviceName} consultation is confirmed for ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
+      safeLink ? `\nJoin meeting: ${safeLink}` : null,
+      "\nPlease keep any relevant PAN, GSTIN, notices, or prior filings ready for the session.",
       "",
       buildPlainTextFooter(context),
     ]
@@ -545,46 +458,32 @@ export function buildAppointmentReminderEmail(
       ? `${Math.round(context.reminderOffsetMinutes / 60)} hour${context.reminderOffsetMinutes >= 120 ? "s" : ""}`
       : `${context.reminderOffsetMinutes || 0} minutes`;
 
-  const timingText = context.reminderOffsetMinutes
-    ? ` starting in approximately <strong>${escapeHtml(reminderLabel)}</strong>`
-    : "";
-
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#0F172A;">
-      Dear <strong>${safeName}</strong>,
-    </p>
-    <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#334155;">
-      This is a courtesy reminder for your upcoming <strong>${safeService}</strong> consultation${timingText}. Our advisor will be ready for you at the scheduled time below.
-    </p>
-    ${
-      safeLink
-        ? `
-      ${renderPrimaryButton(safeLink, "Join Consultation Room")}
-      <p style="margin:6px 0 4px;font-size:12px;line-height:1.5;color:#64748B;word-break:break-all;">
-        Direct link: <a href="${escapeHtml(safeLink)}" target="_blank" style="color:#0A2540;text-decoration:underline;">${escapeHtml(safeLink)}</a>
-      </p>
-    `
-        : ""
-    }
-    ${renderPrepChecklist()}
-  `;
+  const timingCopy = context.reminderOffsetMinutes
+    ? `starts in about <strong style="font-weight:600;color:#111827;">${escapeHtml(reminderLabel)}</strong>.`
+    : `is coming up on ${escapeHtml(context.dateLabel)} at ${escapeHtml(context.timeLabel)} ${escapeHtml(tzShort)}.`;
 
   return {
-    html: renderShell({
-      badgeLabel: "Upcoming Reminder",
-      bodyHtml,
+    html: renderStationery({
+      actionHtml: safeLink ? renderActionButton(safeLink, "Join meeting") : "",
+      closingNote:
+        "Please join 2&ndash;3 minutes early and keep relevant documents or filings handy.",
       context,
-      intro: "A timely reminder so your consultation begins smoothly and right on schedule.",
+      heading: "Upcoming consultation reminder",
+      leadHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#111827;">Hi ${safeName},</p>
+        <p style="margin:0;font-size:15px;line-height:1.65;color:#374151;">
+          A quick reminder that your <strong style="font-weight:600;color:#111827;">${safeService}</strong> consultation ${timingCopy}
+        </p>
+      `,
       preheader: `Reminder: ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
-      title: "Upcoming Consultation Reminder",
-      tone: "amber",
+      rows: buildStandardRows(context),
     }),
     subject: `Reminder: ${context.serviceName} at ${context.timeLabel} (${context.dateLabel})`,
     text: [
-      `Dear ${context.clientName},`,
+      `Hi ${context.clientName},`,
       "",
-      `Friendly reminder: Your ${context.serviceName} consultation with TaxFiling24 is scheduled for ${context.dateLabel} at ${context.timeLabel} (${tzShort}).`,
-      safeLink ? `\nJoin Meeting Link: ${safeLink}` : null,
+      `A quick reminder that your ${context.serviceName} consultation is scheduled for ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
+      safeLink ? `\nJoin meeting: ${safeLink}` : null,
       "",
       buildPlainTextFooter(context),
     ]
@@ -601,41 +500,29 @@ export function buildMeetingLinkEmail(
   const safeLink = getSafeLink(context.meetingLink);
   const tzShort = formatTimezoneShort(context.timezoneLabel);
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#0F172A;">
-      Dear <strong>${safeName}</strong>,
-    </p>
-    <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#334155;">
-      Your direct meeting access for the upcoming <strong>${safeService}</strong> session is ready. Use the button below to join the consultation room at your scheduled slot.
-    </p>
-    ${
-      safeLink
-        ? `
-      ${renderPrimaryButton(safeLink, "Open Meeting Room")}
-      <p style="margin:8px 0 0;font-size:12px;line-height:1.5;color:#64748B;word-break:break-all;">
-        If the button does not open, copy this link into your browser:<br />
-        <a href="${escapeHtml(safeLink)}" target="_blank" style="color:#0A2540;text-decoration:underline;">${escapeHtml(safeLink)}</a>
-      </p>
-    `
-        : `<p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#475569;">Your assigned specialist will share the live joining link shortly before your consultation begins.</p>`
-    }
-  `;
-
   return {
-    html: renderShell({
-      badgeLabel: "Meeting Link Ready",
-      bodyHtml,
+    html: renderStationery({
+      actionHtml: safeLink ? renderActionButton(safeLink, "Join meeting") : "",
       context,
-      intro: "Your secure consultation joining link is ready for the scheduled session.",
-      preheader: `Meeting link ready for ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
-      title: "Your Consultation Meeting Link",
-      tone: "navy",
+      heading: "Your meeting link is ready",
+      leadHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#111827;">Hi ${safeName},</p>
+        <p style="margin:0;font-size:15px;line-height:1.65;color:#374151;">
+          ${
+            safeLink
+              ? `Use the link below to join your <strong style="font-weight:600;color:#111827;">${safeService}</strong> consultation at ${escapeHtml(context.timeLabel)} ${escapeHtml(tzShort)} on ${escapeHtml(context.dateLabel)}.`
+              : `Your advisor will share the live meeting link shortly before your <strong style="font-weight:600;color:#111827;">${safeService}</strong> consultation begins.`
+          }
+        </p>
+      `,
+      preheader: `Meeting link for ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
+      rows: buildStandardRows(context),
     }),
     subject: `Meeting Link: ${context.serviceName} (${context.timeLabel}, ${context.dateLabel})`,
     text: [
-      `Dear ${context.clientName},`,
+      `Hi ${context.clientName},`,
       "",
-      `Your meeting link for ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} (${tzShort}) is ready:`,
+      `Your meeting link for ${context.serviceName} on ${context.dateLabel} at ${context.timeLabel} ${tzShort}:`,
       safeLink || "Our advisor will share the link right before your scheduled slot.",
       "",
       buildPlainTextFooter(context),
@@ -651,41 +538,30 @@ export function buildAppointmentRescheduledEmail(
   const safeLink = getSafeLink(context.meetingLink);
   const tzShort = formatTimezoneShort(context.timezoneLabel);
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#0F172A;">
-      Dear <strong>${safeName}</strong>,
-    </p>
-    <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#334155;">
-      Your <strong>${safeService}</strong> consultation has been moved to a new date and time. Please note the updated schedule below and discard any earlier calendar entry.
-    </p>
-    ${
-      safeLink
-        ? `
-      ${renderPrimaryButton(safeLink, "Open Updated Meeting Link")}
-      <p style="margin:6px 0 4px;font-size:12px;line-height:1.5;color:#64748B;word-break:break-all;">
-        Direct link: <a href="${escapeHtml(safeLink)}" target="_blank" style="color:#0A2540;text-decoration:underline;">${escapeHtml(safeLink)}</a>
-      </p>
-    `
-        : ""
-    }
-  `;
-
   return {
-    html: renderShell({
-      badgeLabel: "Schedule Updated",
-      bodyHtml,
+    html: renderStationery({
+      actionHtml: safeLink ? renderActionButton(safeLink, "Join meeting") : "",
       context,
-      intro: "Your consultation has been moved to the updated date and time below.",
+      heading: "Your consultation has been rescheduled",
+      leadHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#111827;">Hi ${safeName},</p>
+        <p style="margin:0;font-size:15px;line-height:1.65;color:#374151;">
+          Your <strong style="font-weight:600;color:#111827;">${safeService}</strong> consultation has been moved to ${escapeHtml(context.dateLabel)} at ${escapeHtml(context.timeLabel)} ${escapeHtml(tzShort)}. Please update your calendar with the new time below.
+        </p>
+      `,
       preheader: `Rescheduled: ${context.serviceName} is now on ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
-      title: "Consultation Rescheduled",
-      tone: "navy",
+      rows: buildStandardRows(context, {
+        dateLabelKey: "New date",
+        statusRow: { label: "Rescheduled", toneColor: "#0A2540" },
+        timeLabelKey: "New time",
+      }),
     }),
     subject: `Appointment Rescheduled: ${context.serviceName} on ${context.dateLabel}`,
     text: [
-      `Dear ${context.clientName},`,
+      `Hi ${context.clientName},`,
       "",
-      `Your ${context.serviceName} consultation with TaxFiling24 has been rescheduled to ${context.dateLabel} at ${context.timeLabel} (${tzShort}).`,
-      safeLink ? `\nMeeting Link: ${safeLink}` : null,
+      `Your ${context.serviceName} consultation has been rescheduled to ${context.dateLabel} at ${context.timeLabel} ${tzShort}.`,
+      safeLink ? `\nJoin meeting: ${safeLink}` : null,
       "",
       buildPlainTextFooter(context),
     ]
@@ -699,59 +575,43 @@ export function buildAppointmentCancelledEmail(
 ): RenderedAppointmentEmail {
   const safeName = escapeHtml(context.clientName);
   const safeService = escapeHtml(context.serviceName);
-  const safeDate = escapeHtml(context.dateLabel);
-  const safeTime = escapeHtml(context.timeLabel);
-  const safeReason = context.reason
-    ? escapeHtml(context.reason).replace(/\n/g, "<br />")
-    : "";
   const bookUrl = `${getSafeSiteUrl(context.siteUrl)}/book`;
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#0F172A;">
-      Dear <strong>${safeName}</strong>,
-    </p>
-    <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#334155;">
-      Your <strong>${safeService}</strong> consultation previously scheduled for <strong>${safeDate} at ${safeTime}</strong> has been cancelled and removed from our schedule.
-    </p>
-    ${
-      safeReason
-        ? `
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#FEF2F2;border:1px solid #FECACA;border-left:3px solid #DC2626;border-radius:6px;">
-        <tr>
-          <td style="padding:14px 16px;">
-            <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#991B1B;margin-bottom:4px;">
-              Cancellation Note
-            </div>
-            <div style="font-size:13px;line-height:1.6;color:#7F1D1D;">${safeReason}</div>
-          </td>
-        </tr>
-      </table>
-    `
-        : ""
-    }
-    <p style="margin:14px 0 0;font-size:14px;line-height:1.7;color:#475569;">
-      Whenever you are ready to book a fresh slot, you can pick a new time directly on our booking desk or reply to this email for assistance.
-    </p>
-    ${renderPrimaryButton(bookUrl, "Book a New Consultation")}
-  `;
+  const extraRows: DetailRow[] = [];
+  if (context.reason?.trim()) {
+    extraRows.push({
+      label: "Reason",
+      preserveBreaks: true,
+      value: context.reason.trim(),
+    });
+  }
 
   return {
-    html: renderShell({
-      badgeLabel: "Cancelled",
-      bodyHtml,
+    html: renderStationery({
+      actionHtml: renderActionButton(bookUrl, "Book a new consultation", false),
       context,
-      intro: "This notice confirms that your scheduled consultation slot has been cancelled.",
-      isCancelled: true,
+      heading: "Your consultation has been cancelled",
+      leadHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#111827;">Hi ${safeName},</p>
+        <p style="margin:0;font-size:15px;line-height:1.65;color:#374151;">
+          Your <strong style="font-weight:600;color:#111827;">${safeService}</strong> consultation previously scheduled for ${escapeHtml(context.dateLabel)} at ${escapeHtml(context.timeLabel)} has been cancelled. Whenever you&rsquo;re ready, you can book another slot below.
+        </p>
+      `,
       preheader: `Cancelled: ${context.serviceName} (${context.dateLabel} at ${context.timeLabel}). Rebook anytime at taxfiling24.com/book.`,
-      title: "Consultation Cancelled",
-      tone: "crimson",
+      rows: buildStandardRows(context, {
+        dateLabelKey: "Previous date",
+        extraRows,
+        isCancelled: true,
+        statusRow: { label: "Cancelled", toneColor: "#B91C1C" },
+        timeLabelKey: "Previous time",
+      }),
     }),
     subject: `Appointment Cancelled: ${context.serviceName}${context.bookingReference ? ` (${context.bookingReference})` : ""}`,
     text: [
-      `Dear ${context.clientName},`,
+      `Hi ${context.clientName},`,
       "",
       `Your ${context.serviceName} consultation previously scheduled for ${context.dateLabel} at ${context.timeLabel} has been cancelled.`,
-      context.reason ? `\nReason: ${context.reason}` : null,
+      context.reason?.trim() ? `\nReason: ${context.reason.trim()}` : null,
       `\nBook a new consultation anytime: ${bookUrl}`,
       "",
       buildPlainTextFooter(context),
