@@ -1134,7 +1134,7 @@ const globalTemplates: SectionTemplate[] = [
       textField("copyright", "Copyright", `Copyright ${new Date().getFullYear()} TaxFiling24. All rights reserved.`),
       textField("developerPrefix", "Developer Prefix", "Developed by"),
       textField("developerName", "Developer Name", "Md Rehan Saquib"),
-      urlField("developerUrl", "Developer URL", "https://mdrehansaquib.in"),
+      urlField("developerUrl", "Developer URL", ""),
     ],
     createSection: () => ({
       id: "global-footer",
@@ -1163,6 +1163,7 @@ const globalTemplates: SectionTemplate[] = [
         legalLinks: [
           { id: "legal-link-1", label: "Privacy Policy", href: "/privacy", isVisible: true },
           { id: "legal-link-2", label: "Terms of Service", href: "/terms", isVisible: true },
+          { id: "legal-link-3", label: "Refund Policy", href: "/refund", isVisible: true },
         ],
         socialLinks: [
           { id: "social-link-1", label: "Twitter", href: "#", isVisible: true },
@@ -1173,7 +1174,7 @@ const globalTemplates: SectionTemplate[] = [
         copyright: `Copyright ${new Date().getFullYear()} TaxFiling24. All rights reserved.`,
         developerPrefix: "Developed by",
         developerName: "Md Rehan Saquib",
-        developerUrl: "https://mdrehansaquib.in",
+        developerUrl: "",
       },
     }),
   },

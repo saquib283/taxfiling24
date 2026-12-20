@@ -137,6 +137,46 @@ export function mergeKeywords(settings: SiteSettings = {}, pageKeywords: string[
   ]);
 }
 
+export function stripHtmlForMeta(rawHtml?: string | null): string {
+  if (!rawHtml) return "";
+  return rawHtml
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function truncateAtWord(text: string, maxLen: number): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  const sliced = cleaned.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const boundary = lastSpace > Math.floor(maxLen * 0.6) ? lastSpace : maxLen;
+  return sliced
+    .slice(0, boundary)
+    .replace(/[,:;.\-–—&\s]+$/, "")
+    .trim();
+}
+
+export function normalizeSeoDescription(
+  description?: string | null,
+  fallbackText?: string | null,
+  maxLen = 158
+): string {
+  const primary = stripHtmlForMeta(description);
+  if (primary) return truncateAtWord(primary, maxLen);
+  const fallback = stripHtmlForMeta(fallbackText);
+  if (fallback) return truncateAtWord(fallback, maxLen);
+  return truncateAtWord(DEFAULT_DESCRIPTION, maxLen);
+}
+
 export function buildMetadata({
   canonical,
   description,
@@ -155,10 +195,22 @@ export function buildMetadata({
 }: BuildMetadataInput): Metadata {
   const siteName = getSiteName(settings);
   const canonicalUrl = absoluteUrl(canonical || path);
+  const cleanTitle = title.replace(/\s+/g, " ").trim();
+  const cleanDescription = normalizeSeoDescription(description);
+  const alreadyHasSiteName = cleanTitle.toLowerCase().includes(siteName.toLowerCase());
+  const suffixedLength = cleanTitle.length + siteName.length + 3; // " | "
+  const useAbsoluteTitle = alreadyHasSiteName || suffixedLength > 60;
+  const resolvedTitleText = useAbsoluteTitle
+    ? truncateAtWord(cleanTitle, 60)
+    : cleanTitle;
+  const metadataTitle: Metadata["title"] = useAbsoluteTitle
+    ? { absolute: resolvedTitleText }
+    : resolvedTitleText;
+
   const hasExplicitImage = Boolean(image?.trim() || settings.seo_default_og_image?.trim());
   const imageUrl = resolveSeoImage(image, settings, {
-    title,
-    description,
+    title: resolvedTitleText,
+    description: cleanDescription,
     category: type === "article" ? "Article" : "Advisory",
   });
   const metadataKeywords = mergeKeywords(settings, keywords);
@@ -166,22 +218,22 @@ export function buildMetadata({
   const ogImageEntry = hasExplicitImage
     ? {
         url: imageUrl,
-        alt: title,
+        alt: resolvedTitleText,
       }
     : {
         url: imageUrl,
         width: 1200,
         height: 630,
-        alt: title,
+        alt: resolvedTitleText,
       };
 
   const formattedOgTitle =
     openGraphTitle ||
-    (title.toLowerCase().includes(siteName.toLowerCase()) ? title : `${title} | ${siteName}`);
+    (alreadyHasSiteName ? resolvedTitleText : `${resolvedTitleText} | ${siteName}`);
 
   return {
-    title,
-    description,
+    title: metadataTitle,
+    description: cleanDescription,
     keywords: metadataKeywords,
     alternates: {
       canonical: canonicalUrl,
@@ -214,7 +266,7 @@ export function buildMetadata({
       locale: "en_IN",
       siteName,
       title: formattedOgTitle,
-      description,
+      description: cleanDescription,
       url: canonicalUrl,
       images: [ogImageEntry],
       ...(type === "article"
@@ -228,8 +280,8 @@ export function buildMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description,
+      title: resolvedTitleText,
+      description: cleanDescription,
       images: [imageUrl],
     },
     category: "finance",

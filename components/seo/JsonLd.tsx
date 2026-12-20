@@ -295,24 +295,3 @@ export function webPageSchema(page: {
     },
   };
 }
-
-export function softwareApplicationSchema(app: {
-  description: string;
-  name: string;
-  url: string;
-}) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    applicationCategory: "FinanceApplication",
-    description: app.description,
-    name: app.name,
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "INR",
-    },
-    operatingSystem: "Web",
-    url: app.url,
-  };
-}

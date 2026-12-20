@@ -8,7 +8,13 @@ import AnimatedSection from "@/components/ui/AnimatedSection";
 import JsonLd, { articleSchema, breadcrumbSchema } from "@/components/seo/JsonLd";
 import { findManagedSection, getManagedPageSections } from "@/lib/managed-pages";
 import { getSettings } from "@/lib/settings";
-import { absoluteUrl, buildMetadata, buildNoIndexMetadata, resolveSeoImage } from "@/lib/seo";
+import {
+  absoluteUrl,
+  buildMetadata,
+  buildNoIndexMetadata,
+  normalizeSeoDescription,
+  resolveSeoImage,
+} from "@/lib/seo";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 
 interface PageProps {
@@ -29,6 +35,7 @@ export async function generateMetadata({ params }: PageProps) {
         title: true,
         metaDescription: true,
         excerpt: true,
+        content: true,
         thumbnailUrl: true,
         author: true,
         createdAt: true,
@@ -42,8 +49,11 @@ export async function generateMetadata({ params }: PageProps) {
       return buildNoIndexMetadata("Article Not Found", settings);
     }
 
-    const description =
-      article.metaDescription || article.excerpt || "Read our latest article insights.";
+    const description = normalizeSeoDescription(
+      article.metaDescription || article.excerpt,
+      article.content || `${article.title} — TaxFiling24 regulatory and compliance guide.`,
+      158
+    );
 
     return buildMetadata({
       authors: [article.author],
@@ -87,19 +97,25 @@ export default async function ArticleDetailPage({ params }: PageProps) {
       getManagedPageSections("articleDetail", settings),
       "article-detail.template"
     )?.data || {};
-  let article = null;
-  let relatedArticles: any[] = [];
+  let article: Awaited<ReturnType<typeof prisma.article.findUnique>> = null;
+  let relatedArticles: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    excerpt: string | null;
+    thumbnailUrl: string | null;
+    category: string | null;
+    createdAt: Date;
+    readTime: number | null;
+  }> = [];
 
   try {
     article = await prisma.article.findUnique({
       where: { slug },
     });
 
-    relatedArticles = await prisma.article.findMany({
-      where: {
-        published: true,
-        slug: { not: slug },
-      },
+    const allPublished = await prisma.article.findMany({
+      where: { published: true },
       select: {
         id: true,
         slug: true,
@@ -110,9 +126,38 @@ export default async function ArticleDetailPage({ params }: PageProps) {
         createdAt: true,
         readTime: true,
       },
-      take: 3,
       orderBy: { createdAt: "desc" },
     });
+
+    const currentIdx = allPublished.findIndex((item) => item.slug === slug);
+    if (allPublished.length > 1) {
+      const picked = new Map<string, (typeof allPublished)[number]>();
+      // Ring neighbors ensure older articles never become isolated with only 1 inbound link
+      for (let offset = 1; offset < allPublished.length && picked.size < 2; offset++) {
+        const candidate = allPublished[(currentIdx + offset) % allPublished.length];
+        if (candidate && candidate.slug !== slug) {
+          picked.set(candidate.id, candidate);
+        }
+      }
+      // Prefer a same-category peer for the third slot when available
+      const sameCategoryPeer = allPublished.find(
+        (item) =>
+          item.slug !== slug &&
+          !picked.has(item.id) &&
+          article?.category &&
+          item.category === article.category
+      );
+      if (sameCategoryPeer && picked.size < 3) {
+        picked.set(sameCategoryPeer.id, sameCategoryPeer);
+      }
+      for (const candidate of allPublished) {
+        if (picked.size >= 3) break;
+        if (candidate.slug !== slug && !picked.has(candidate.id)) {
+          picked.set(candidate.id, candidate);
+        }
+      }
+      relatedArticles = [...picked.values()];
+    }
   } catch (error) {
     console.error("Database Error (Article Detail):", error);
   }
@@ -150,7 +195,11 @@ export default async function ArticleDetailPage({ params }: PageProps) {
           ]),
           articleSchema({
             title: article.title,
-            description: article.metaDescription || article.excerpt || "",
+            description: normalizeSeoDescription(
+              article.metaDescription || article.excerpt,
+              article.content,
+              158
+            ),
             url: absoluteUrl(`/articles/${slug}`),
             image: schemaImage,
             datePublished: publishedIso,

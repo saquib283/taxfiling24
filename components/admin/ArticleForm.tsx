@@ -452,7 +452,18 @@ export default function ArticleForm({ article, isEdit = false }: ArticleFormProp
               </div>
               
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Meta Title Override</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Meta Title Override</label>
+                  <span
+                    className={`text-[10px] font-bold ${
+                      (formData.metaTitle || formData.title).trim().length > 60
+                        ? "text-amber-600"
+                        : "text-slate-400"
+                    }`}
+                  >
+                    {(formData.metaTitle || formData.title).trim().length}/60 chars
+                  </span>
+                </div>
                 <input
                   type="text"
                   name="metaTitle"
@@ -461,16 +472,30 @@ export default function ArticleForm({ article, isEdit = false }: ArticleFormProp
                   placeholder="Keep under 60 characters"
                   className="w-full px-3.5 py-3 border border-slate-200 rounded-xl text-xs text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition outline-none shadow-sm placeholder-slate-400"
                 />
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Titles over 46 chars omit the &quot;| TaxFiling24&quot; suffix automatically to stay under 60 chars.
+                </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Meta Description Override</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Meta Description Override</label>
+                  <span
+                    className={`text-[10px] font-bold ${
+                      formData.metaDescription.trim().length > 160
+                        ? "text-amber-600"
+                        : "text-slate-400"
+                    }`}
+                  >
+                    {formData.metaDescription.trim().length}/160 chars
+                  </span>
+                </div>
                 <textarea
                   name="metaDescription"
                   value={formData.metaDescription}
                   onChange={handleChange}
                   rows={3}
-                  placeholder="Keep under 160 characters"
+                  placeholder="140-160 chars; auto-derived from article content if blank"
                   className="w-full px-3.5 py-3 border border-slate-200 rounded-xl text-xs text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition outline-none shadow-sm placeholder-slate-400 resize-none"
                 />
               </div>

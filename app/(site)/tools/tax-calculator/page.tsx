@@ -4,7 +4,6 @@ import TaxCalculator from "@/components/sections/TaxCalculator";
 import type { Metadata } from "next";
 import JsonLd, {
   breadcrumbSchema,
-  softwareApplicationSchema,
   webPageSchema,
 } from "@/components/seo/JsonLd";
 import { findManagedSection, getManagedPageSections } from "@/lib/managed-pages";
@@ -24,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
       "section 87A marginal relief calculator",
     ],
     path: "/tools/tax-calculator",
-    title: "Income Tax Calculator (TY 2026-27 & FY 2025-26)",
+    title: "Income Tax Calculator TY 2026-27 & FY 2025-26",
   });
 }
 
@@ -45,12 +44,6 @@ export default async function TaxCalculatorPage() {
             name: "Income Tax Calculator (TY 2026-27 & FY 2025-26)",
             description:
               "Free statutory Indian income tax calculator for Tax Year 2026-27 (Income-tax Act, 2025), FY 2025-26, and FY 2024-25.",
-            url: absoluteUrl("/tools/tax-calculator"),
-          }),
-          softwareApplicationSchema({
-            description:
-              "Interactive statutory income tax calculator comparing Old and New tax regimes in India with surcharge caps, marginal relief, capital gains, and Advance Tax schedules.",
-            name: "Income Tax Calculator",
             url: absoluteUrl("/tools/tax-calculator"),
           }),
         ]}

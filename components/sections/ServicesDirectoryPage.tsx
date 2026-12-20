@@ -382,7 +382,7 @@ export default function ServicesDirectoryPage({
                   <a
                     href={whatsappUrl}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-6 py-3.5 text-sm font-semibold text-white transition-all hover:bg-white/10 active:scale-[0.97]"
                   >
                     {ctaContent?.secondaryButtonText || "WhatsApp us"}{" "}

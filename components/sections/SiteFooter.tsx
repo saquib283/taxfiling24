@@ -85,7 +85,18 @@ export default function SiteFooter({
     `Copyright ${new Date().getFullYear()} TaxFiling24. All rights reserved.`;
   const developerPrefix = content?.developerPrefix || "Developed by";
   const developerName = content?.developerName || "Md Rehan Saquib";
-  const developerUrl = sanitizeHref(content?.developerUrl, "https://mdrehansaquib.in");
+  const rawDeveloperUrl = (content?.developerUrl || "").trim();
+  const isDeadDeveloperHost = /(^|\.)mdrehansaquib\.in$/i.test(
+    (() => {
+      try {
+        return rawDeveloperUrl ? new URL(rawDeveloperUrl).hostname : "";
+      } catch {
+        return "";
+      }
+    })()
+  );
+  const developerUrl =
+    rawDeveloperUrl && !isDeadDeveloperHost ? sanitizeHref(rawDeveloperUrl, "") : "";
   const socialLinks = (content?.socialLinks || []).filter(
     (link) =>
       link.isVisible !== false &&
@@ -106,12 +117,22 @@ export default function SiteFooter({
       { href: "/tools/gst-calculator", label: "GST Invoice Calculator" },
       { href: "/contact", label: "Contact" },
     ];
-  const legalLinks =
-    content?.legalLinks?.filter((link) => link.isVisible !== false && link.label && link.href) || [
-      { href: "/privacy", label: "Privacy Policy" },
-      { href: "/terms", label: "Terms of Service" },
-      { href: "/refund", label: "Refund Policy" },
-    ];
+  const rawLegalLinks = content?.legalLinks;
+  const baseLegalLinks: FooterLink[] =
+    rawLegalLinks && rawLegalLinks.length > 0
+      ? rawLegalLinks
+      : [
+          { href: "/privacy", label: "Privacy Policy" },
+          { href: "/terms", label: "Terms of Service" },
+          { href: "/refund", label: "Refund Policy" },
+        ];
+  const hasRefundEntry = baseLegalLinks.some(
+    (link) => (link.href || "").replace(/\/+$/, "") === "/refund"
+  );
+  const legalLinks = [
+    ...baseLegalLinks,
+    ...(!hasRefundEntry ? [{ id: "legal-refund-default", href: "/refund", label: "Refund Policy" }] : []),
+  ].filter((link) => link.isVisible !== false && link.label && link.href);
 
   const [subStatus, setSubStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [subMessage, setSubMessage] = useState<string>("");
@@ -154,7 +175,7 @@ export default function SiteFooter({
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12 lg:gap-8">
           {/* Brand Identity */}
           <div className="space-y-6 lg:col-span-4">
-            <Link href="/" className="inline-block transition-opacity hover:opacity-90">
+            <Link href="/" aria-label="TaxFiling24 Home" className="inline-block transition-opacity hover:opacity-90">
               <Image
                 src={content?.logo || settings.site_logo || "/brand-logo.png"}
                 alt="TaxFiling24"
@@ -243,7 +264,7 @@ export default function SiteFooter({
                   <a
                     href={sanitizeHref(whatsapp)}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className="group flex items-center gap-3 text-sm text-slate-500 hover:text-emerald-600 transition-colors"
                   >
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-all duration-200 group-hover:bg-emerald-600 group-hover:text-white shadow-2xs">
@@ -320,14 +341,18 @@ export default function SiteFooter({
             </div>
             <p className="text-sm text-[var(--fg-muted)]">
               {developerPrefix}{" "}
-              <a
-                href={developerUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-[var(--primary)] transition-all hover:underline"
-              >
-                {developerName}
-              </a>
+              {developerUrl ? (
+                <a
+                  href={developerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-[var(--primary)] transition-all hover:underline"
+                >
+                  {developerName}
+                </a>
+              ) : (
+                <span className="font-bold text-[var(--primary)]">{developerName}</span>
+              )}
             </p>
           </div>
         </div>

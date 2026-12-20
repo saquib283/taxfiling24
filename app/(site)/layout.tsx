@@ -52,8 +52,17 @@ export default async function SiteLayout({
   const globalSections = getManagedPageSections("global", settings);
   const navbarContent =
     findManagedSection<Record<string, unknown>>(globalSections, "global.navbar")?.data as NavbarContent;
-  const footerContent =
+  const rawFooterContent =
     findManagedSection<Record<string, unknown>>(globalSections, "global.footer")?.data as FooterContent;
+  const footerContent = rawFooterContent
+    ? {
+        ...rawFooterContent,
+        developerUrl:
+          rawFooterContent.developerUrl && /mdrehansaquib\.in/i.test(rawFooterContent.developerUrl)
+            ? ""
+            : rawFooterContent.developerUrl,
+      }
+    : rawFooterContent;
   const chatbotContent =
     findManagedSection<Record<string, unknown>>(globalSections, "global.chatbot")?.data as ChatbotContent;
 

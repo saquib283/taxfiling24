@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import ContactSection from "@/components/sections/ContactSection";
 import ContactMap from "@/components/ui/ContactMap";
@@ -147,7 +148,7 @@ export default async function ContactPage() {
                         <a
                           href={sanitizeHref(whatsapp)}
                           target="_blank"
-                          rel="noopener noreferrer"
+                          rel="noopener noreferrer nofollow"
                           className="mt-3 inline-flex items-center gap-1 rounded-lg border border-emerald-200/70 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100/70"
                         >
                           {data.whatsappLabel}
@@ -186,6 +187,42 @@ export default async function ContactPage() {
               return null;
           }
         })}
+
+      <section className="container mx-auto px-4 pt-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-5xl rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-card)] p-6 sm:p-8 shadow-[var(--shadow-sm)] space-y-5">
+          <h2 className="text-xl font-bold tracking-tight text-[var(--fg)]">
+            Office Hours, Response Times &amp; Pre-Call Checklist
+          </h2>
+          <p className="text-sm leading-relaxed text-[var(--fg-muted)]">
+            Our Chartered Accountants and compliance desk serve individuals, startups, and private limited companies across India remotely, alongside in-person consultations at our New Delhi office. Inquiries submitted during business hours (Monday to Saturday, 9:00 AM to 8:00 PM IST) typically receive a written callback or email confirmation within one business day.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3 text-xs leading-relaxed text-[var(--fg-muted)]">
+            <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
+              <h3 className="text-sm font-bold text-[var(--fg)] mb-1.5">ITR &amp; Tax Notices</h3>
+              <p>Keep Form 16/16A, AIS/TIS summary, capital gains statements, or the department notice PDF ready for review.</p>
+            </div>
+            <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
+              <h3 className="text-sm font-bold text-[var(--fg)] mb-1.5">GST &amp; Monthly Returns</h3>
+              <p>Share your GSTIN, recent GSTR-2B or sales/purchase register summary, and any pending portal late-fee queries.</p>
+            </div>
+            <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
+              <h3 className="text-sm font-bold text-[var(--fg)] mb-1.5">Company Setup &amp; ROC</h3>
+              <p>Prepare proposed entity names, director counts, PAN/Aadhaar availability, and registered office city details.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--border)] text-xs font-semibold">
+            <Link href="/book" className="text-[var(--primary)] hover:underline">
+              Schedule a Consultation Slot →
+            </Link>
+            <Link href="/services" className="text-[var(--primary)] hover:underline">
+              Browse All Services →
+            </Link>
+            <Link href="/tools" className="text-[var(--primary)] hover:underline">
+              Free Tax &amp; GST Calculators →
+            </Link>
+          </div>
+        </div>
+      </section>
 
       <div className="container mx-auto px-4 pt-8 text-center text-sm text-slate-500 sm:px-6 lg:px-8">
         {String((sections.find((section) => section.type === "contact.map")?.data as ContactSectionData | undefined)?.directContactLabel || "Direct contact:")}{" "}

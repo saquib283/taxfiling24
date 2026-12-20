@@ -18,7 +18,7 @@ export default function WhatsAppCTA() {
       <motion.a
         href={CONTACT.whatsapp}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="noopener noreferrer nofollow"
         className="flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[var(--shadow)]"
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.95 }}

@@ -39,11 +39,18 @@ export async function generateMetadata(): Promise<Metadata> {
   const googleVerification = normalizeGoogleVerification(settings.seo_google_verification);
   const bingVerification = settings.seo_other_verification?.trim() || undefined;
 
+  const defaultHomeTitle =
+    typeof homeMetadata.title === "string"
+      ? homeMetadata.title
+      : homeMetadata.title && "absolute" in homeMetadata.title
+        ? homeMetadata.title.absolute
+        : siteName;
+
   return {
     ...homeMetadata,
     metadataBase: new URL(SITE_URL),
     title: {
-      default: homeMetadata.title as string,
+      default: defaultHomeTitle,
       template: `%s | ${siteName}`,
     },
     applicationName: siteName,
