@@ -57,8 +57,18 @@ export default function FAQManagerPage() {
       });
       const data = await res.json();
       if (res.ok && data.reply) {
-        const plainText = data.reply.replace(/<[^>]*>/g, ""); // Strip HTML tags
-        setForm(p => ({ ...p, answer: plainText.trim() }));
+        const plainText = String(data.reply)
+          .replace(/<br\s*\/?>/gi, "\n")
+          .replace(/<\/(p|h[1-6]|li|tr|div)>/gi, "\n")
+          .replace(/<li[^>]*>/gi, "- ")
+          .replace(/<[^>]*>/g, "")
+          .replace(/&nbsp;/gi, " ")
+          .replace(/&amp;/gi, "&")
+          .replace(/&lt;/gi, "<")
+          .replace(/&gt;/gi, ">")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+        setForm(p => ({ ...p, answer: plainText }));
       } else {
         setErrorMsg(data.error || "Failed to generate answer");
       }

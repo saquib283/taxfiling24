@@ -6,6 +6,7 @@ import {
   resolveEmailProviderConfig,
   settingsToMap,
 } from "@/lib/email-campaigns";
+import { isConfiguredGeminiKey } from "@/lib/gemini";
 
 /**
  * Returns a map of integration key -> boolean (configured or not).
@@ -59,13 +60,16 @@ export async function GET() {
     statuses["EMAIL_PROVIDER_MAILGUN"] = providerStatuses.MAILGUN;
 
     for (const s of settings) {
-      const hasDbValue = !!s.value && s.value.trim() !== "";
+      const hasDbValue =
+        s.key === "GEMINI_API_KEY"
+          ? isConfiguredGeminiKey(s.value)
+          : !!s.value && s.value.trim() !== "";
       // Preserve true from env-var fallbacks when a DB setting row is blank
       statuses[s.key] = Boolean(statuses[s.key]) || hasDbValue;
     }
 
     if (!statuses["GEMINI_API_KEY"]) {
-      statuses["GEMINI_API_KEY"] = !!process.env.GEMINI_API_KEY;
+      statuses["GEMINI_API_KEY"] = isConfiguredGeminiKey(process.env.GEMINI_API_KEY);
     }
 
     return NextResponse.json(statuses);

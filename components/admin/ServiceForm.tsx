@@ -130,9 +130,19 @@ export default function ServiceForm({ service, isEdit = false }: ServiceFormProp
       });
       const data = await res.json();
       if (res.ok && data.reply) {
-        // Strip HTML tag setups if AI returns it, for plaintext <textarea>
-        const plainText = data.reply.replace(/<[^>]*>/g, "");
-        setFormData(p => ({ ...p, description: plainText.trim() }));
+        // Convert HTML blocks to readable plain text for <textarea>
+        const plainText = String(data.reply)
+          .replace(/<br\s*\/?>/gi, "\n")
+          .replace(/<\/(p|h[1-6]|li|tr|div)>/gi, "\n")
+          .replace(/<li[^>]*>/gi, "- ")
+          .replace(/<[^>]*>/g, "")
+          .replace(/&nbsp;/gi, " ")
+          .replace(/&amp;/gi, "&")
+          .replace(/&lt;/gi, "<")
+          .replace(/&gt;/gi, ">")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+        setFormData(p => ({ ...p, description: plainText }));
       } else {
         setError(data.error || "Failed to generate description");
       }

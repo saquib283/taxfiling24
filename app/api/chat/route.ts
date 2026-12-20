@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSiteContact } from "@/lib/site-contact";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  GEMINI_CHAT_MODELS,
+  GeminiContent,
+  generateGeminiText,
+  getGeminiApiKey,
+} from "@/lib/gemini";
 
 export async function POST(request: Request) {
   try {
@@ -37,8 +43,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Constrain client-supplied history length and count
-    const safeHistory = (Array.isArray(rawHistory) ? rawHistory : [])
+    // Constrain client-supplied history length and drop leading model greeting turns
+    const filteredHistory: GeminiContent[] = (Array.isArray(rawHistory) ? rawHistory : [])
       .slice(-6)
       .filter(
         (msg: any) =>
@@ -51,9 +57,11 @@ export async function POST(request: Request) {
         role: msg.role === "user" ? "user" : "model",
         parts: [{ text: String(msg.text).replace(/\0/g, "").trim().slice(0, 600) }],
       }));
+    const firstUserIndex = filteredHistory.findIndex((msg) => msg.role === "user");
+    const safeHistory = firstUserIndex === -1 ? [] : filteredHistory.slice(firstUserIndex);
 
-    const [setting, contactSettingRows] = await Promise.all([
-      prisma.setting.findUnique({ where: { key: "GEMINI_API_KEY" } }),
+    const [apiKey, contactSettingRows] = await Promise.all([
+      getGeminiApiKey(),
       prisma.setting.findMany({
         where: {
           key: {
@@ -71,17 +79,13 @@ export async function POST(request: Request) {
         },
       }),
     ]);
-    const apiKey =
-      setting?.value && setting.value.trim().length > 0
-        ? setting.value.trim()
-        : process.env.GEMINI_API_KEY?.trim() || "";
     const contactSettings = contactSettingRows.reduce<Record<string, string>>((acc, row) => {
       acc[row.key] = row.value;
       return acc;
     }, {});
     const { phone, email } = getSiteContact(contactSettings);
 
-    if (!apiKey || apiKey === "KWEFK") {
+    if (!apiKey) {
       console.error("[Chat API] GEMINI_API_KEY is not configured.");
       return NextResponse.json(
         { error: "Assistant is temporarily unavailable. Please contact our support team directly." },
@@ -110,7 +114,7 @@ Strict Security & Behavior Guidelines:
 - **Conciseness**: Keep responses moderately detailed but easy to read in a small chat box (roughly 250-400 words).
 - **Formatting**: Use bold headings, clear bullet lists, or numbered lists in markdown. Do not fabricate external URLs.`;
 
-    const contents = [
+    const contents: GeminiContent[] = [
       ...safeHistory,
       {
         role: "user",
@@ -118,60 +122,33 @@ Strict Security & Behavior Guidelines:
       },
     ];
 
-    const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-    let data: any = null;
-    let success = false;
+    const result = await generateGeminiText({
+      apiKey,
+      models: GEMINI_CHAT_MODELS,
+      contents,
+      systemInstruction,
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 1500,
+      },
+      perAttemptTimeoutMs: 12000,
+      totalBudgetMs: 25000,
+      logPrefix: "Gemini Chat",
+    });
 
-    for (const model of modelsToTry) {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({
-            contents,
-            systemInstruction: {
-              parts: [{ text: systemInstruction }],
-            },
-            generationConfig: {
-              temperature: 0.7,
-              maxOutputTokens: 1500,
-            },
-          }),
-        }
-      );
-
-      data = await response.json().catch(() => null);
-      if (response.ok && data) {
-        success = true;
-        break;
-      }
-
-      if (response.status !== 404) {
-        console.error(`Gemini Chat Error (${model}, HTTP ${response.status}):`, data?.error?.message || "Unknown error");
-        return NextResponse.json(
-          { error: "Assistant is temporarily busy. Please try again shortly." },
-          { status: response.status === 429 ? 429 : 503 }
-        );
-      }
-    }
-
-    if (!success) {
-      console.error("Gemini Chat Error: All fallback models failed.");
+    if (!result.ok) {
       return NextResponse.json(
-        { error: "Assistant is temporarily unavailable. Please try again later." },
-        { status: 503 }
+        {
+          error:
+            result.httpStatus === 429
+              ? "Assistant is temporarily busy. Please try again shortly."
+              : "Assistant is temporarily unavailable. Please try again later.",
+        },
+        { status: result.httpStatus === 429 ? 429 : 503 }
       );
     }
 
-    const reply =
-      data?.candidates?.[0]?.content?.parts?.[0]?.text ||
-      "Sorry, I couldn't generate a response. Please contact our advisory desk directly.";
-    return NextResponse.json({ reply });
+    return NextResponse.json({ reply: result.text });
   } catch (error) {
     console.error("Chat API Error:", error);
     return NextResponse.json(

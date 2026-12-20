@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { sanitizeHtml } from "@/lib/sanitize-html";
+import {
+  GEMINI_ADMIN_MODELS,
+  generateGeminiText,
+  getGeminiApiKey,
+} from "@/lib/gemini";
 
 function clampText(value: unknown, maxLen: number): string {
   if (typeof value !== "string") return "";
@@ -47,10 +51,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Please provide a title, topic, or context." }, { status: 400 });
     }
     
-    const setting = await prisma.setting.findUnique({ where: { key: "GEMINI_API_KEY" } });
-    const apiKey = (setting?.value && setting.value.trim().length > 0)
-      ? setting.value.trim()
-      : (process.env.GEMINI_API_KEY?.trim() || "");
+    const apiKey = await getGeminiApiKey();
 
     if (!apiKey) {
       return NextResponse.json({ error: "Gemini API key is not configured in .env or settings" }, { status: 500 });
@@ -208,86 +209,30 @@ Focus on real provisions, rates, deadlines, and compliance steps.`;
         break;
     }
 
-    const modelsToTry = [
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
-      "gemini-2.0-flash",
-    ];
-    let data: any = null;
-    let lastError = "Unable to reach Gemini AI service";
-    let success = false;
-
-    for (const model of modelsToTry) {
-      try {
-        const generationConfig: Record<string, unknown> = {
-          temperature: 0.6,
-          maxOutputTokens: 3000,
-        };
-        if (type === "quotation") {
-          generationConfig.responseMimeType = "application/json";
-        }
-
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            signal: AbortSignal.timeout(25000),
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [{ text: promptText }],
-                },
-              ],
-              systemInstruction: {
-                parts: [{ text: systemInstruction }],
-              },
-              generationConfig,
-            }),
-          }
-        );
-
-        data = await response.json().catch(() => ({}));
-        if (response.ok) {
-          success = true;
-          break;
-        } else {
-          lastError = data.error?.message || `Model ${model} returned error`;
-          if ([404, 429, 500, 503].includes(response.status)) {
-            console.warn(`Gemini Model ${model} returned ${response.status}. Trying next fallback model...`);
-            continue;
-          }
-          console.error(`Gemini Generate Error (${model}):`, data?.error?.message || response.status);
-          return NextResponse.json(
-            { error: "AI service rejected the generation request. Please check your Gemini API configuration." },
-            { status: 502 }
-          );
-        }
-      } catch (err: any) {
-        lastError = err?.name === "TimeoutError" ? "AI generation timed out" : "Network error";
-        console.warn(`Network error on model ${model}:`, err);
-      }
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.6,
+      maxOutputTokens: type === "article" || type === "quotation" ? 4096 : 3000,
+    };
+    if (type === "quotation") {
+      generationConfig.responseMimeType = "application/json";
     }
 
-    if (!success) {
-      console.error("Gemini Generate Error (All models exhausted):", lastError);
-      return NextResponse.json(
-        { error: "AI generation service is temporarily unavailable. Please try again." },
-        { status: 502 }
-      );
+    const result = await generateGeminiText({
+      apiKey,
+      models: GEMINI_ADMIN_MODELS,
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+      systemInstruction,
+      generationConfig,
+      perAttemptTimeoutMs: 25000,
+      totalBudgetMs: 45000,
+      logPrefix: "Gemini Generate",
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ error: result.userMessage }, { status: result.httpStatus });
     }
 
-    const parts = data.candidates?.[0]?.content?.parts || [];
-    const textPart = parts.find((p: any) => p.text && !p.thought) || parts.find((p: any) => p.text);
-    let reply = (textPart?.text || "").trim();
-
-    if (!reply) {
-      return NextResponse.json({ error: "AI returned an empty response. Please try again." }, { status: 502 });
-    }
+    let reply = result.text;
 
     if (type === "quotation") {
       const cleaned = reply.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();

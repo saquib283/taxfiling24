@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  GEMINI_ADMIN_MODELS,
+  generateGeminiText,
+  getGeminiApiKey,
+} from "@/lib/gemini";
 
 export async function POST(request: Request) {
   const auth = await requireRole(["ADMIN", "EDITOR"]);
@@ -35,11 +39,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Title or content is required to generate SEO tags." }, { status: 400 });
     }
 
-    const setting = await prisma.setting.findUnique({ where: { key: "GEMINI_API_KEY" } });
-    const apiKey =
-      setting?.value && setting.value.trim().length > 0
-        ? setting.value.trim()
-        : process.env.GEMINI_API_KEY?.trim() || "";
+    const apiKey = await getGeminiApiKey();
 
     if (!apiKey) {
       return NextResponse.json(
@@ -74,71 +74,26 @@ Expected JSON:
       .slice(0, 2000);
     const promptText = `Generate SEO tags for this document:\n<untrusted_title>${safeTitle}</untrusted_title>\n<untrusted_content>${plainSnippet || "No content available yet."}</untrusted_content>`;
 
-    const modelsToTry = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
-    let data: any = null;
-    let lastError = "Unable to reach Gemini AI service";
-    let success = false;
+    const result = await generateGeminiText({
+      apiKey,
+      models: GEMINI_ADMIN_MODELS,
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+      systemInstruction,
+      generationConfig: {
+        temperature: 0.4,
+        maxOutputTokens: 1000,
+        responseMimeType: "application/json",
+      },
+      perAttemptTimeoutMs: 20000,
+      totalBudgetMs: 40000,
+      logPrefix: "Gemini SEO",
+    });
 
-    for (const model of modelsToTry) {
-      try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            signal: AbortSignal.timeout(25000),
-            body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: promptText }] }],
-              systemInstruction: { parts: [{ text: systemInstruction }] },
-              generationConfig: {
-                temperature: 0.4,
-                maxOutputTokens: 1000,
-                responseMimeType: "application/json",
-              },
-            }),
-          }
-        );
-
-        data = await response.json().catch(() => ({}));
-        if (response.ok) {
-          success = true;
-          break;
-        } else {
-          lastError = data.error?.message || `Model ${model} returned error`;
-          if ([404, 429, 500, 503].includes(response.status)) {
-            console.warn(`Gemini Model ${model} returned ${response.status}. Trying next fallback model...`);
-            continue;
-          }
-          console.error(`Gemini SEO Error (${model}):`, data?.error?.message || response.status);
-          return NextResponse.json(
-            { error: "AI SEO service rejected the request. Please verify your Gemini configuration." },
-            { status: 502 }
-          );
-        }
-      } catch (err: any) {
-        lastError = err?.name === "TimeoutError" ? "AI request timed out" : "Network error";
-        console.warn(`Network error on model ${model}:`, err);
-      }
+    if (!result.ok) {
+      return NextResponse.json({ error: result.userMessage }, { status: result.httpStatus });
     }
 
-    if (!success) {
-      console.error("Gemini SEO Error (All models exhausted):", lastError);
-      return NextResponse.json(
-        { error: "AI SEO service is temporarily unavailable. Please try again." },
-        { status: 502 }
-      );
-    }
-
-    const parts = data.candidates?.[0]?.content?.parts || [];
-    const textPart = parts.find((p: any) => p.text && !p.thought) || parts.find((p: any) => p.text);
-    const rawReply = (textPart?.text || "").trim();
-
-    if (!rawReply) {
-      return NextResponse.json({ error: "AI returned an empty SEO response" }, { status: 502 });
-    }
+    const rawReply = result.text;
 
     try {
       const cleaned = rawReply.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
